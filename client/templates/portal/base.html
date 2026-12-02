@@ -1,0 +1,67 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page_title }} | Academic Registry Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+<body data-api-base="{{ api_base_url }}">
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AR</div>
+        <div>
+          <div class="brand-title">Academic Registry</div>
+          <div class="brand-subtitle">Departments &amp; Students</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Workspace</div>
+      <nav class="nav-list">
+        <a href="{% url 'dashboard' %}" class="nav-link {% if active_page == 'dashboard' %}is-active{% endif %}" {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Dashboard</span>
+        </a>
+        <a href="{% url 'department-list' %}" class="nav-link {% if active_page == 'departments' %}is-active{% endif %}" {% if active_page == 'departments' %}aria-current="page"{% endif %}>
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Departments</span>
+        </a>
+        <a href="{% url 'student-list' %}" class="nav-link {% if active_page == 'students' %}is-active{% endif %}" {% if active_page == 'students' %}aria-current="page"{% endif %}>
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Students</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="api-pill">
+          <span class="api-dot" aria-hidden="true"></span>
+          <span>API · Port 8000</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <p class="page-eyebrow">Student &amp; Department Management</p>
+          <h1 class="page-title">{{ page_title }}</h1>
+        </div>
+        <div class="topbar-actions" id="topbar-actions"></div>
+      </header>
+
+      <main class="content-area">
+        <div id="alert-banner" class="alert hidden" role="status" aria-live="polite"></div>
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{% static 'js/api.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

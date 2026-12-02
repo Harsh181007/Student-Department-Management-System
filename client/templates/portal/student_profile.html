@@ -1,0 +1,320 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title" id="profile-heading">Student Profile</h2>
+      <p class="card-subtitle">Inspect full student details, update fields, or transfer across active departments</p>
+    </div>
+    <div class="row-actions">
+      <a href="{% url 'student-list' %}" class="btn btn-secondary btn-sm">Back to Students</a>
+      <button type="button" id="profile-delete-btn" class="btn btn-danger btn-sm">Delete Student</button>
+    </div>
+  </div>
+
+  <div id="profile-loading" class="status-note">Loading student profile...</div>
+  <div id="profile-details" class="detail-grid hidden"></div>
+</section>
+
+<section class="card" id="profile-edit-card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Edit Student Information</h2>
+      <p class="card-subtitle">Department transfer dropdown only lists currently active departments</p>
+    </div>
+  </div>
+
+  <form id="student-edit-form" novalidate>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="edit_roll_number">Roll Number *</label>
+        <input type="text" id="edit_roll_number" name="roll_number" class="form-control" maxlength="20" required>
+        <span class="field-error" data-error-for="roll_number"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_department">Department *</label>
+        <select id="edit_department" name="department" class="form-control" required></select>
+        <span class="field-error" data-error-for="department"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_first_name">First Name *</label>
+        <input type="text" id="edit_first_name" name="first_name" class="form-control" maxlength="50" required>
+        <span class="field-error" data-error-for="first_name"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_last_name">Last Name *</label>
+        <input type="text" id="edit_last_name" name="last_name" class="form-control" maxlength="50" required>
+        <span class="field-error" data-error-for="last_name"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_email">Email *</label>
+        <input type="email" id="edit_email" name="email" class="form-control" required>
+        <span class="field-error" data-error-for="email"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_phone_number">Phone Number (10 digits) *</label>
+        <input type="text" id="edit_phone_number" name="phone_number" class="form-control" maxlength="10" inputmode="numeric" required>
+        <span class="field-error" data-error-for="phone_number"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_date_of_birth">Date of Birth *</label>
+        <input type="date" id="edit_date_of_birth" name="date_of_birth" class="form-control" required>
+        <span class="field-error" data-error-for="date_of_birth"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_gender">Gender *</label>
+        <select id="edit_gender" name="gender" class="form-control" required>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Other">Other</option>
+        </select>
+        <span class="field-error" data-error-for="gender"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_admission_date">Admission Date *</label>
+        <input type="date" id="edit_admission_date" name="admission_date" class="form-control" required>
+        <span class="field-error" data-error-for="admission_date"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_course_name">Course Name *</label>
+        <input type="text" id="edit_course_name" name="course_name" class="form-control" maxlength="100" required>
+        <span class="field-error" data-error-for="course_name"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_percentage">Percentage (0 - 100) *</label>
+        <input type="number" id="edit_percentage" name="percentage" class="form-control" step="0.01" min="0" max="100" required>
+        <span class="field-error" data-error-for="percentage"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_status">Status *</label>
+        <select id="edit_status" name="status" class="form-control" required>
+          <option value="Active">Active</option>
+          <option value="Inactive">Inactive</option>
+          <option value="Graduated">Graduated</option>
+        </select>
+        <span class="field-error" data-error-for="status"></span>
+      </div>
+
+      <div class="form-group form-group--full">
+        <label for="edit_address">Address *</label>
+        <textarea id="edit_address" name="address" class="form-control" rows="3" required></textarea>
+        <span class="field-error" data-error-for="address"></span>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" id="student-save-btn" class="btn btn-primary">Save Student Changes</button>
+      <a href="{% url 'student-list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  const { apiRequest, showAlert, clearAlert, clearFieldErrors, applyFieldErrors, renderStatusBadge } = window.PortalApi;
+  const rawStudentId = "{{ student_id|default:'' }}";
+  const studentId = rawStudentId ? Number(rawStudentId) : null;
+  let currentStudent = null;
+
+  function addDetailItem(container, labelText, valueText, badgeEl = null) {
+    const item = document.createElement("div");
+    item.className = "detail-item";
+
+    const label = document.createElement("div");
+    label.className = "detail-label";
+    label.textContent = labelText;
+
+    const val = document.createElement("div");
+    val.className = "detail-value";
+    if (badgeEl) {
+      val.appendChild(badgeEl);
+    } else {
+      val.textContent = valueText ?? "-";
+    }
+
+    item.appendChild(label);
+    item.appendChild(val);
+    container.appendChild(item);
+  }
+
+  function renderProfileSummary(student) {
+    const container = document.getElementById("profile-details");
+    container.replaceChildren();
+    document.getElementById("profile-heading").textContent =
+      `${student.first_name} ${student.last_name} (${student.roll_number})`;
+
+    addDetailItem(container, "Roll Number", student.roll_number);
+    addDetailItem(container, "Full Name", `${student.first_name} ${student.last_name}`);
+    addDetailItem(container, "Email", student.email);
+    addDetailItem(container, "Phone Number", student.phone_number);
+    addDetailItem(container, "Date of Birth", student.date_of_birth);
+    addDetailItem(container, "Gender", student.gender);
+    addDetailItem(container, "Admission Date", student.admission_date);
+    addDetailItem(container, "Course Name", student.course_name);
+    addDetailItem(container, "Percentage", `${student.percentage}%`);
+    addDetailItem(container, "Status", null, renderStatusBadge(student.status));
+    addDetailItem(
+      container,
+      "Department",
+      student.department_name
+        ? `${student.department_name} (${student.department_code})`
+        : `Department #${student.department}`
+    );
+    addDetailItem(container, "Address", student.address);
+
+    container.classList.remove("hidden");
+  }
+
+  async function populateDepartmentDropdown(selectedDeptId) {
+    const select = document.getElementById("edit_department");
+    select.replaceChildren();
+
+    const activeDepts = await apiRequest("/departments/?is_active=true");
+    const list = Array.isArray(activeDepts) ? activeDepts : [];
+    const hasCurrent = list.some((d) => Number(d.id) === Number(selectedDeptId));
+
+    if (!hasCurrent && currentStudent) {
+      const currentOpt = document.createElement("option");
+      currentOpt.value = String(currentStudent.department);
+      const deptLabel = currentStudent.department_name || `Department #${currentStudent.department}`;
+      currentOpt.textContent = `${deptLabel} (Current / Inactive)`;
+      select.appendChild(currentOpt);
+    }
+
+    list.forEach((dept) => {
+      const opt = document.createElement("option");
+      opt.value = String(dept.id);
+      opt.textContent = `${dept.department_code} - ${dept.department_name}`;
+      select.appendChild(opt);
+    });
+
+    select.value = String(selectedDeptId);
+  }
+
+  function populateFormFields(student) {
+    document.getElementById("edit_roll_number").value = student.roll_number || "";
+    document.getElementById("edit_first_name").value = student.first_name || "";
+    document.getElementById("edit_last_name").value = student.last_name || "";
+    document.getElementById("edit_email").value = student.email || "";
+    document.getElementById("edit_phone_number").value = student.phone_number || "";
+    document.getElementById("edit_date_of_birth").value = student.date_of_birth || "";
+    document.getElementById("edit_gender").value = student.gender || "";
+    document.getElementById("edit_admission_date").value = student.admission_date || "";
+    document.getElementById("edit_course_name").value = student.course_name || "";
+    document.getElementById("edit_percentage").value = student.percentage ?? "";
+    document.getElementById("edit_status").value = student.status || "Active";
+    document.getElementById("edit_address").value = student.address || "";
+  }
+
+  async function loadProfile() {
+    const loadingEl = document.getElementById("profile-loading");
+    if (!studentId) {
+      loadingEl.textContent = "Invalid student ID.";
+      return;
+    }
+
+    try {
+      const student = await apiRequest(`/students/${encodeURIComponent(studentId)}/`);
+      currentStudent = student;
+      renderProfileSummary(student);
+      populateFormFields(student);
+      await populateDepartmentDropdown(student.department);
+    } catch (err) {
+      showAlert(err.message || "Failed to load student profile.", "error");
+      document.getElementById("profile-edit-card").classList.add("hidden");
+    } finally {
+      loadingEl.classList.add("hidden");
+    }
+  }
+
+  async function handleSave(event) {
+    event.preventDefault();
+    clearAlert();
+    const form = event.currentTarget;
+    clearFieldErrors(form);
+
+    const deptVal = document.getElementById("edit_department").value;
+    const pctVal = document.getElementById("edit_percentage").value;
+
+    const payload = {
+      roll_number: document.getElementById("edit_roll_number").value.trim().toUpperCase(),
+      first_name: document.getElementById("edit_first_name").value.trim(),
+      last_name: document.getElementById("edit_last_name").value.trim(),
+      email: document.getElementById("edit_email").value.trim().toLowerCase(),
+      phone_number: document.getElementById("edit_phone_number").value.trim(),
+      date_of_birth: document.getElementById("edit_date_of_birth").value,
+      gender: document.getElementById("edit_gender").value,
+      admission_date: document.getElementById("edit_admission_date").value,
+      course_name: document.getElementById("edit_course_name").value.trim(),
+      percentage: pctVal === "" ? null : Number(pctVal),
+      status: document.getElementById("edit_status").value,
+      address: document.getElementById("edit_address").value.trim(),
+      department: deptVal ? Number(deptVal) : null,
+    };
+
+    const saveBtn = document.getElementById("student-save-btn");
+    saveBtn.disabled = true;
+
+    try {
+      const updated = await apiRequest(`/students/${encodeURIComponent(studentId)}/`, {
+        method: "PUT",
+        body: payload,
+      });
+      currentStudent = updated;
+      renderProfileSummary(updated);
+      await populateDepartmentDropdown(updated.department);
+      showAlert("Student profile updated successfully.", "success");
+    } catch (err) {
+      if (err.data && typeof err.data === "object") {
+        applyFieldErrors(form, err.data);
+      } else {
+        showAlert(err.message || "Failed to update student.", "error");
+      }
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+
+  async function handleDelete() {
+    if (!currentStudent) return;
+    const fullName = `${currentStudent.first_name} ${currentStudent.last_name}`.trim();
+    const confirmed = window.confirm(
+      `Delete student "${fullName}" (${currentStudent.roll_number})? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    clearAlert();
+    try {
+      await apiRequest(`/students/${encodeURIComponent(studentId)}/`, { method: "DELETE" });
+      showAlert("Student deleted successfully. Redirecting...", "success");
+      window.setTimeout(() => {
+        window.location.href = "/students/";
+      }, 650);
+    } catch (err) {
+      showAlert(err.message || "Failed to delete student.", "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    await loadProfile();
+    document.getElementById("student-edit-form").addEventListener("submit", handleSave);
+    document.getElementById("profile-delete-btn").addEventListener("click", handleDelete);
+  });
+})();
+</script>
+{% endblock %}

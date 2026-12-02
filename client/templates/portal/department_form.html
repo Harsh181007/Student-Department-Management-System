@@ -1,0 +1,154 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">{% if is_edit %}Edit Department{% else %}Create New Department{% endif %}</h2>
+      <p class="card-subtitle">All validation rules are enforced by the backend API</p>
+    </div>
+    <a href="{% url 'department-list' %}" class="btn btn-secondary btn-sm">Back to Departments</a>
+  </div>
+
+  <form id="department-form" novalidate>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="department_name">Department Name *</label>
+        <input type="text" id="department_name" name="department_name" class="form-control" maxlength="100" required>
+        <span class="field-error" data-error-for="department_name"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="department_code">Department Code *</label>
+        <input type="text" id="department_code" name="department_code" class="form-control" maxlength="10" required>
+        <span class="field-error" data-error-for="department_code"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="hod_name">HOD Name *</label>
+        <input type="text" id="hod_name" name="hod_name" class="form-control" maxlength="100" required>
+        <span class="field-error" data-error-for="hod_name"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="email">Department Email *</label>
+        <input type="email" id="email" name="email" class="form-control" required>
+        <span class="field-error" data-error-for="email"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="contact_number">Contact Number (10 digits) *</label>
+        <input type="text" id="contact_number" name="contact_number" class="form-control" maxlength="10" inputmode="numeric" required>
+        <span class="field-error" data-error-for="contact_number"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="established_date">Established Date *</label>
+        <input type="date" id="established_date" name="established_date" class="form-control" required>
+        <span class="field-error" data-error-for="established_date"></span>
+      </div>
+
+      <div class="form-group form-group--full">
+        <label for="description">Description</label>
+        <textarea id="description" name="description" class="form-control" rows="3"></textarea>
+        <span class="field-error" data-error-for="description"></span>
+      </div>
+
+      <div class="form-group form-group--inline form-group--full">
+        <input type="checkbox" id="is_active" name="is_active" checked>
+        <label for="is_active" style="margin: 0;">Active Department (accepts student enrollments)</label>
+        <span class="field-error" data-error-for="is_active"></span>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" id="dept-submit-btn" class="btn btn-primary">
+        {% if is_edit %}Save Changes{% else %}Create Department{% endif %}
+      </button>
+      <a href="{% url 'department-list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  const { apiRequest, showAlert, clearAlert, clearFieldErrors, applyFieldErrors } = window.PortalApi;
+  const isEdit = "{{ is_edit|yesno:'true,false' }}" === "true";
+  const rawDeptId = "{{ dept_id|default:'' }}";
+  const deptId = rawDeptId ? Number(rawDeptId) : null;
+
+  async function populateIfEditing() {
+    if (!isEdit || !deptId) return;
+    try {
+      const dept = await apiRequest(`/departments/${encodeURIComponent(deptId)}/`);
+      document.getElementById("department_name").value = dept.department_name || "";
+      document.getElementById("department_code").value = dept.department_code || "";
+      document.getElementById("hod_name").value = dept.hod_name || "";
+      document.getElementById("email").value = dept.email || "";
+      document.getElementById("contact_number").value = dept.contact_number || "";
+      document.getElementById("established_date").value = dept.established_date || "";
+      document.getElementById("description").value = dept.description || "";
+      document.getElementById("is_active").checked = Boolean(dept.is_active);
+    } catch (err) {
+      showAlert(err.message || "Failed to load department details.", "error");
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    clearAlert();
+    const form = event.currentTarget;
+    clearFieldErrors(form);
+
+    const payload = {
+      department_name: document.getElementById("department_name").value.trim(),
+      department_code: document.getElementById("department_code").value.trim().toUpperCase(),
+      hod_name: document.getElementById("hod_name").value.trim(),
+      email: document.getElementById("email").value.trim().toLowerCase(),
+      contact_number: document.getElementById("contact_number").value.trim(),
+      established_date: document.getElementById("established_date").value,
+      description: document.getElementById("description").value.trim(),
+      is_active: document.getElementById("is_active").checked,
+    };
+
+    const submitBtn = document.getElementById("dept-submit-btn");
+    submitBtn.disabled = true;
+
+    try {
+      if (isEdit && deptId) {
+        await apiRequest(`/departments/${encodeURIComponent(deptId)}/`, {
+          method: "PUT",
+          body: payload,
+        });
+        showAlert("Department updated successfully.", "success");
+      } else {
+        await apiRequest("/departments/", {
+          method: "POST",
+          body: payload,
+        });
+        showAlert("Department created successfully.", "success");
+      }
+      window.setTimeout(() => {
+        window.location.href = "/departments/";
+      }, 650);
+    } catch (err) {
+      if (err.data && typeof err.data === "object") {
+        applyFieldErrors(form, err.data);
+      } else {
+        showAlert(err.message || "Failed to save department.", "error");
+      }
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    populateIfEditing();
+    document.getElementById("department-form").addEventListener("submit", handleSubmit);
+  });
+})();
+</script>
+{% endblock %}

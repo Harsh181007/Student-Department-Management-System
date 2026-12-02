@@ -1,0 +1,202 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Departments Directory</h2>
+      <p class="card-subtitle">Search, filter by status, edit details, or inspect enrolled students</p>
+    </div>
+    <a href="{% url 'department-create' %}" class="btn btn-primary">+ Add Department</a>
+  </div>
+
+  <div class="toolbar">
+    <input
+      type="search"
+      id="dept-search"
+      class="form-control"
+      placeholder="Search by department name or code..."
+      aria-label="Search departments"
+    >
+    <select id="dept-status-filter" class="form-control" style="max-width: 220px;" aria-label="Filter by department status">
+      <option value="">All Statuses</option>
+      <option value="true">Active Only</option>
+      <option value="false">Inactive Only</option>
+    </select>
+    <button type="button" id="dept-reset-btn" class="btn btn-secondary">Reset</button>
+  </div>
+
+  <div id="dept-loading" class="status-note">Loading departments...</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Department Name</th>
+          <th>HOD</th>
+          <th>Email</th>
+          <th>Contact</th>
+          <th>Established</th>
+          <th>Status</th>
+          <th>Students</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="dept-tbody"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  const { apiRequest, showAlert, clearAlert, renderBooleanActiveBadge } = window.PortalApi;
+
+  let debounceTimer = null;
+
+  function buildQueryString() {
+    const params = new URLSearchParams();
+    const search = document.getElementById("dept-search").value.trim();
+    const statusFilter = document.getElementById("dept-status-filter").value;
+
+    if (search) params.set("search", search);
+    if (statusFilter) params.set("is_active", statusFilter);
+
+    const qs = params.toString();
+    return qs ? `?${qs}` : "";
+  }
+
+  async function handleDeleteDepartment(dept) {
+    const confirmed = window.confirm(
+      `Delete department "${dept.department_name}" (${dept.department_code})? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    clearAlert();
+    try {
+      await apiRequest(`/departments/${encodeURIComponent(dept.id)}/`, { method: "DELETE" });
+      showAlert(`Department "${dept.department_name}" deleted successfully.`, "success");
+      await loadDepartments();
+    } catch (err) {
+      showAlert(err.message || "Unable to delete department.", "error");
+    }
+  }
+
+  async function loadDepartments() {
+    clearAlert();
+    const loadingEl = document.getElementById("dept-loading");
+    const tbody = document.getElementById("dept-tbody");
+    loadingEl.classList.remove("hidden");
+    tbody.replaceChildren();
+
+    try {
+      const departments = await apiRequest(`/departments/${buildQueryString()}`);
+      const list = Array.isArray(departments) ? departments : [];
+
+      if (list.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 9;
+        td.className = "status-note";
+        td.textContent = "No matching departments found.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        list.forEach((dept) => {
+          const tr = document.createElement("tr");
+
+          const codeTd = document.createElement("td");
+          const codeSpan = document.createElement("span");
+          codeSpan.className = "mono";
+          codeSpan.textContent = dept.department_code;
+          codeTd.appendChild(codeSpan);
+
+          const nameTd = document.createElement("td");
+          nameTd.textContent = dept.department_name;
+
+          const hodTd = document.createElement("td");
+          hodTd.textContent = dept.hod_name;
+
+          const emailTd = document.createElement("td");
+          emailTd.textContent = dept.email;
+
+          const contactTd = document.createElement("td");
+          contactTd.textContent = dept.contact_number;
+
+          const estTd = document.createElement("td");
+          estTd.textContent = dept.established_date;
+
+          const statusTd = document.createElement("td");
+          statusTd.appendChild(renderBooleanActiveBadge(dept.is_active));
+
+          const countTd = document.createElement("td");
+          countTd.textContent = String(dept.student_count ?? 0);
+
+          const actionsTd = document.createElement("td");
+          const actionsDiv = document.createElement("div");
+          actionsDiv.className = "row-actions";
+
+          const editLink = document.createElement("a");
+          editLink.href = `/departments/${encodeURIComponent(dept.id)}/edit/`;
+          editLink.className = "btn btn-secondary btn-sm";
+          editLink.textContent = "Edit";
+
+          const studentsLink = document.createElement("a");
+          studentsLink.href = `/students/?department=${encodeURIComponent(dept.id)}`;
+          studentsLink.className = "btn btn-secondary btn-sm";
+          studentsLink.textContent = "Students";
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.type = "button";
+          deleteBtn.className = "btn btn-danger btn-sm";
+          deleteBtn.textContent = "Delete";
+          deleteBtn.addEventListener("click", () => handleDeleteDepartment(dept));
+
+          actionsDiv.appendChild(editLink);
+          actionsDiv.appendChild(studentsLink);
+          actionsDiv.appendChild(deleteBtn);
+          actionsTd.appendChild(actionsDiv);
+
+          tr.appendChild(codeTd);
+          tr.appendChild(nameTd);
+          tr.appendChild(hodTd);
+          tr.appendChild(emailTd);
+          tr.appendChild(contactTd);
+          tr.appendChild(estTd);
+          tr.appendChild(statusTd);
+          tr.appendChild(countTd);
+          tr.appendChild(actionsTd);
+          tbody.appendChild(tr);
+        });
+      }
+    } catch (err) {
+      showAlert(err.message || "Failed to load departments.", "error");
+    } finally {
+      loadingEl.classList.add("hidden");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const searchInput = document.getElementById("dept-search");
+    const statusSelect = document.getElementById("dept-status-filter");
+    const resetBtn = document.getElementById("dept-reset-btn");
+
+    searchInput.addEventListener("input", () => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(loadDepartments, 220);
+    });
+
+    statusSelect.addEventListener("change", loadDepartments);
+    resetBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      statusSelect.value = "";
+      loadDepartments();
+    });
+
+    loadDepartments();
+  });
+})();
+</script>
+{% endblock %}

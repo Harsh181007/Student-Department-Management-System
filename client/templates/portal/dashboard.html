@@ -1,0 +1,151 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="kpi-grid" aria-label="Key Metrics">
+  <article class="kpi-card">
+    <div class="kpi-label">Total Departments</div>
+    <div class="kpi-value" id="kpi-total-departments">0</div>
+    <div class="kpi-meta" id="kpi-dept-breakdown-meta">Active: 0 · Inactive: 0</div>
+  </article>
+
+  <article class="kpi-card kpi-card--teal">
+    <div class="kpi-label">Active Departments</div>
+    <div class="kpi-value" id="kpi-active-departments">0</div>
+    <div class="kpi-meta">Eligible for new enrollments</div>
+  </article>
+
+  <article class="kpi-card">
+    <div class="kpi-label">Total Students</div>
+    <div class="kpi-value" id="kpi-total-students">0</div>
+    <div class="kpi-meta" id="kpi-student-breakdown-meta">Active: 0 · Inactive: 0 · Graduated: 0</div>
+  </article>
+
+  <article class="kpi-card kpi-card--amber">
+    <div class="kpi-label">Active Students</div>
+    <div class="kpi-value" id="kpi-active-students">0</div>
+    <div class="kpi-meta">Currently enrolled</div>
+  </article>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Department-wise Student Distribution</h2>
+      <p class="card-subtitle">Live counts and quick navigation into each department</p>
+    </div>
+    <div class="row-actions">
+      <a href="{% url 'department-create' %}" class="btn btn-primary btn-sm">+ Add Department</a>
+      <a href="{% url 'student-register' %}" class="btn btn-teal btn-sm">+ Register Student</a>
+    </div>
+  </div>
+
+  <div id="dashboard-loading" class="status-note">Loading dashboard metrics...</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Department Name</th>
+          <th>Status</th>
+          <th>Students</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="dashboard-dept-tbody"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  const { apiRequest, showAlert, clearAlert, renderBooleanActiveBadge } = window.PortalApi;
+
+  async function loadDashboard() {
+    clearAlert();
+    const loadingEl = document.getElementById("dashboard-loading");
+    const tbody = document.getElementById("dashboard-dept-tbody");
+    loadingEl.classList.remove("hidden");
+    tbody.replaceChildren();
+
+    try {
+      const summary = await apiRequest("/dashboard/summary/");
+
+      document.getElementById("kpi-total-departments").textContent = summary.total_departments ?? 0;
+      document.getElementById("kpi-active-departments").textContent = summary.active_departments ?? 0;
+      document.getElementById("kpi-dept-breakdown-meta").textContent =
+        `Active: ${summary.active_departments ?? 0} · Inactive: ${summary.inactive_departments ?? 0}`;
+
+      document.getElementById("kpi-total-students").textContent = summary.total_students ?? 0;
+      document.getElementById("kpi-active-students").textContent = summary.active_students ?? 0;
+      document.getElementById("kpi-student-breakdown-meta").textContent =
+        `Active: ${summary.active_students ?? 0} · Inactive: ${summary.inactive_students ?? 0} · Graduated: ${summary.graduated_students ?? 0}`;
+
+      const departments = Array.isArray(summary.departments) ? summary.departments : [];
+      if (departments.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "status-note";
+        td.textContent = "No departments found. Create your first department to get started.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        departments.forEach((dept) => {
+          const tr = document.createElement("tr");
+
+          const codeTd = document.createElement("td");
+          const codeSpan = document.createElement("span");
+          codeSpan.className = "mono";
+          codeSpan.textContent = dept.department_code;
+          codeTd.appendChild(codeSpan);
+
+          const nameTd = document.createElement("td");
+          nameTd.textContent = dept.department_name;
+
+          const statusTd = document.createElement("td");
+          statusTd.appendChild(renderBooleanActiveBadge(dept.is_active));
+
+          const countTd = document.createElement("td");
+          countTd.textContent = String(dept.student_count ?? 0);
+
+          const actionsTd = document.createElement("td");
+          const actionsDiv = document.createElement("div");
+          actionsDiv.className = "row-actions";
+
+          const viewStudentsLink = document.createElement("a");
+          viewStudentsLink.href = `/students/?department=${encodeURIComponent(dept.id)}`;
+          viewStudentsLink.className = "btn btn-secondary btn-sm";
+          viewStudentsLink.textContent = "View Students";
+
+          const editLink = document.createElement("a");
+          editLink.href = `/departments/${encodeURIComponent(dept.id)}/edit/`;
+          editLink.className = "btn btn-secondary btn-sm";
+          editLink.textContent = "Edit";
+
+          actionsDiv.appendChild(viewStudentsLink);
+          actionsDiv.appendChild(editLink);
+          actionsTd.appendChild(actionsDiv);
+
+          tr.appendChild(codeTd);
+          tr.appendChild(nameTd);
+          tr.appendChild(statusTd);
+          tr.appendChild(countTd);
+          tr.appendChild(actionsTd);
+          tbody.appendChild(tr);
+        });
+      }
+    } catch (err) {
+      showAlert(err.message || "Failed to load dashboard summary.", "error");
+    } finally {
+      loadingEl.classList.add("hidden");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", loadDashboard);
+})();
+</script>
+{% endblock %}

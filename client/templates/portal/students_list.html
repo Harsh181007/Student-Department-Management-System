@@ -1,0 +1,237 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Students Directory</h2>
+      <p class="card-subtitle">Search by name or roll number, filter by department or status, and open student profiles</p>
+    </div>
+    <a href="{% url 'student-register' %}" class="btn btn-teal">+ Register Student</a>
+  </div>
+
+  <div class="toolbar">
+    <input
+      type="search"
+      id="student-search"
+      class="form-control"
+      placeholder="Search by first name, last name, or roll number..."
+      aria-label="Search students"
+    >
+    <select id="student-dept-filter" class="form-control" style="max-width: 240px;" aria-label="Filter by department">
+      <option value="">All Departments</option>
+    </select>
+    <select id="student-status-filter" class="form-control" style="max-width: 200px;" aria-label="Filter by student status">
+      <option value="">All Statuses</option>
+      <option value="Active">Active</option>
+      <option value="Inactive">Inactive</option>
+      <option value="Graduated">Graduated</option>
+    </select>
+    <button type="button" id="student-reset-btn" class="btn btn-secondary">Reset</button>
+  </div>
+
+  <div id="students-loading" class="status-note">Loading students...</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Roll No.</th>
+          <th>Name</th>
+          <th>Department</th>
+          <th>Course</th>
+          <th>Percentage</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="students-tbody"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  const { apiRequest, showAlert, clearAlert, renderStatusBadge } = window.PortalApi;
+
+  let debounceTimer = null;
+
+  function applyInitialDepartmentFromUrl() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const deptParam = urlParams.get("department");
+    if (deptParam) {
+      document.getElementById("student-dept-filter").value = deptParam;
+    }
+  }
+
+  async function loadDepartmentsFilter() {
+    try {
+      const departments = await apiRequest("/departments/");
+      const select = document.getElementById("student-dept-filter");
+      const currentValue = select.value;
+
+      (Array.isArray(departments) ? departments : []).forEach((dept) => {
+        const option = document.createElement("option");
+        option.value = String(dept.id);
+        option.textContent = `${dept.department_code} - ${dept.department_name}`;
+        select.appendChild(option);
+      });
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const deptParam = urlParams.get("department");
+      if (deptParam) {
+        select.value = deptParam;
+      } else if (currentValue) {
+        select.value = currentValue;
+      }
+    } catch (err) {
+      showAlert(err.message || "Failed to load departments for filter.", "error");
+    }
+  }
+
+  function buildQueryString() {
+    const params = new URLSearchParams();
+    const search = document.getElementById("student-search").value.trim();
+    const department = document.getElementById("student-dept-filter").value;
+    const studentStatus = document.getElementById("student-status-filter").value;
+
+    if (search) params.set("search", search);
+    if (department) params.set("department", department);
+    if (studentStatus) params.set("status", studentStatus);
+
+    const qs = params.toString();
+    return qs ? `?${qs}` : "";
+  }
+
+  async function handleDeleteStudent(student) {
+    const fullName = `${student.first_name} ${student.last_name}`.trim();
+    const confirmed = window.confirm(
+      `Delete student "${fullName}" (${student.roll_number})? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    clearAlert();
+    try {
+      await apiRequest(`/students/${encodeURIComponent(student.id)}/`, { method: "DELETE" });
+      showAlert(`Student "${fullName}" deleted successfully.`, "success");
+      await loadStudents();
+    } catch (err) {
+      showAlert(err.message || "Unable to delete student.", "error");
+    }
+  }
+
+  async function loadStudents() {
+    clearAlert();
+    const loadingEl = document.getElementById("students-loading");
+    const tbody = document.getElementById("students-tbody");
+    loadingEl.classList.remove("hidden");
+    tbody.replaceChildren();
+
+    try {
+      const students = await apiRequest(`/students/${buildQueryString()}`);
+      const list = Array.isArray(students) ? students : [];
+
+      if (list.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7;
+        td.className = "status-note";
+        td.textContent = "No matching students found.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        list.forEach((student) => {
+          const tr = document.createElement("tr");
+
+          const rollTd = document.createElement("td");
+          const rollSpan = document.createElement("span");
+          rollSpan.className = "mono";
+          rollSpan.textContent = student.roll_number;
+          rollTd.appendChild(rollSpan);
+
+          const nameTd = document.createElement("td");
+          nameTd.textContent = `${student.first_name} ${student.last_name}`.trim();
+
+          const deptTd = document.createElement("td");
+          deptTd.textContent = student.department_name || `Dept #${student.department}`;
+
+          const courseTd = document.createElement("td");
+          courseTd.textContent = student.course_name;
+
+          const pctTd = document.createElement("td");
+          pctTd.textContent = `${student.percentage}%`;
+
+          const statusTd = document.createElement("td");
+          statusTd.appendChild(renderStatusBadge(student.status));
+
+          const actionsTd = document.createElement("td");
+          const actionsDiv = document.createElement("div");
+          actionsDiv.className = "row-actions";
+
+          const profileLink = document.createElement("a");
+          profileLink.href = `/students/${encodeURIComponent(student.id)}/`;
+          profileLink.className = "btn btn-secondary btn-sm";
+          profileLink.textContent = "Profile / Edit";
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.type = "button";
+          deleteBtn.className = "btn btn-danger btn-sm";
+          deleteBtn.textContent = "Delete";
+          deleteBtn.addEventListener("click", () => handleDeleteStudent(student));
+
+          actionsDiv.appendChild(profileLink);
+          actionsDiv.appendChild(deleteBtn);
+          actionsTd.appendChild(actionsDiv);
+
+          tr.appendChild(rollTd);
+          tr.appendChild(nameTd);
+          tr.appendChild(deptTd);
+          tr.appendChild(courseTd);
+          tr.appendChild(pctTd);
+          tr.appendChild(statusTd);
+          tr.appendChild(actionsTd);
+          tbody.appendChild(tr);
+        });
+      }
+    } catch (err) {
+      showAlert(err.message || "Failed to load students.", "error");
+    } finally {
+      loadingEl.classList.add("hidden");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    const searchInput = document.getElementById("student-search");
+    const deptSelect = document.getElementById("student-dept-filter");
+    const statusSelect = document.getElementById("student-status-filter");
+    const resetBtn = document.getElementById("student-reset-btn");
+
+    applyInitialDepartmentFromUrl();
+    await loadDepartmentsFilter();
+
+    searchInput.addEventListener("input", () => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(loadStudents, 220);
+    });
+
+    deptSelect.addEventListener("change", loadStudents);
+    statusSelect.addEventListener("change", loadStudents);
+
+    resetBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      deptSelect.value = "";
+      statusSelect.value = "";
+      if (window.location.search) {
+        window.history.replaceState({}, "", "/students/");
+      }
+      loadStudents();
+    });
+
+    await loadStudents();
+  });
+})();
+</script>
+{% endblock %}
